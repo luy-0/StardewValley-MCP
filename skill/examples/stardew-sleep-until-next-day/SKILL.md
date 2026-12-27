@@ -26,6 +26,7 @@ description: 让 Stardew Valley 当前玩家回到自己的唯一住宅，找到
 4. 若仍无对话，调用 `stardew_navigate` 到 Bed Ref 的相邻位置并面向床，再只调用一次 `stardew_interact`，随后调用 `stardew_query_ui`。除此之外不重复交互。
 5. 只有本轮上床动作后新出现 `dialogueKind=sleep_confirmation` 的精确原版 `DialogueBox`、恰好存在 index 0/1 两个启用的 `dialogue_response`，并且 `stardew_query_players` 同时确认当前玩家位于所选 Bed 的 `sleepPosition` 且 `isInBed=true` 时才继续。睡眠问题的肯定响应是 index 0；把该元素 Ref 和当前 UI Revision 交给 `stardew_activate_ui`。若对话语义、结构或床位事实不符，停止且不选择任何响应。
 6. 确认后在总期限内持续调用 `stardew_query_runtime`，并穿插 `stardew_query_ui` 观察换日。`SaveGameMenu` 只等待；`ShippingMenu`、无选择的普通升级页与普通信息对话只在公共 Tool 判定可安全推进时处理。未知菜单、升级选择、节日决定或其他需要选择的页面必须停止为“需要决定”。
+   - `ShippingMenu` 仅通过原生确认动作推进，保留原生结算和保存流程。仅在确认动作未提交的 `not_ready` 情况下重试；确认结果未知时停止并重新查询状态。
 7. 日期变化后继续复查，只有菜单已清空且玩家恢复 `canMove=true` 时才报告新日期和完成。日期未变化不得把“已点击 Yes”视为完成；未确认睡眠问题却发生跨日必须报告为昏倒换日。
 
 ## 停止条件

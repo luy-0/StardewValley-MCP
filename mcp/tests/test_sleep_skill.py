@@ -387,6 +387,85 @@ def test_fallback_interaction_failure_preserves_original_reason() -> None:
     assert [name for name, _ in context.calls] == ["stardew_navigate", "stardew_interact"]
 
 
+def _night_runtime(day, menu):
+    result = _runtime(day, menu_open=bool(menu), can_move=not menu)
+    result["output"]["snapshot"]["ui"]["menuType"] = menu
+    return result
+
+
+def _night_ui(menu):
+    return {"status": "succeeded", "output": {"snapshot": {
+        "menuOpen": True, "menu": {"menuType": menu}, "elements": [],
+    }}}
+
+
+def test_shipping_confirms_before_calendar_advances_and_waits_for_save(monkeypatch) -> None:
+    module = _module()
+
+    async def no_sleep(_):
+        pass
+
+    monkeypatch.setattr(module.asyncio, "sleep", no_sleep)
+
+    class Context:
+        def __init__(self):
+            self.frames = iter([
+                _night_runtime(26, "ShippingMenu"),
+                _night_runtime(26, "ShippingMenu"),
+                _night_runtime(27, "SaveGameMenu"),
+                _night_runtime(27, ""),
+            ])
+            self.menus = iter(["ShippingMenu", "ShippingMenu", "SaveGameMenu"])
+            self.close_calls = 0
+
+        async def call_tool(self, name, arguments):
+            if name == "stardew_query_runtime":
+                return next(self.frames)
+            if name == "stardew_query_ui":
+                return _night_ui(next(self.menus))
+            assert name == "stardew_close_menu"
+            self.close_calls += 1
+            if self.close_calls == 1:
+                return {"status": "failed", "error": {"code": "not_ready"}}
+            assert self.close_calls == 2
+            return {"status": "succeeded", "output": {}}
+
+    context = Context()
+    before = _night_runtime(26, "")["output"]["snapshot"]
+    after, steps = asyncio.run(module._wait_for_new_day(context, before, float("inf")))
+    assert after["date"]["dayOfMonth"] == 27
+    assert steps == 1
+    assert context.close_calls == 2
+
+
+@pytest.mark.parametrize("response", [
+    {"status": "unknown"},
+    {"status": "failed", "error": {"code": "command_timeout"}},
+])
+def test_shipping_confirmation_unknown_is_not_replayed(response) -> None:
+    module = _module()
+
+    class Context:
+        def __init__(self):
+            self.close_calls = 0
+
+        async def call_tool(self, name, arguments):
+            if name == "stardew_query_runtime":
+                return _night_runtime(27, "ShippingMenu")
+            if name == "stardew_query_ui":
+                return _night_ui("ShippingMenu")
+            assert name == "stardew_close_menu"
+            self.close_calls += 1
+            return response
+
+    context = Context()
+    with pytest.raises(module.SkillAbort):
+        asyncio.run(module._wait_for_new_day(
+            context, _night_runtime(26, "")["output"]["snapshot"], float("inf"),
+        ))
+    assert context.close_calls == 1
+
+
 def test_builtin_sleep_skill_is_visible_only_when_all_atomic_dependencies_are_available() -> None:
     class Client:
         pass

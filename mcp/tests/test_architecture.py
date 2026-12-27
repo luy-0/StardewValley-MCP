@@ -492,6 +492,21 @@ def test_close_menu_blocks_dialogue_family_before_generic_exit_path() -> None:
     assert helper.index("try") < helper.index("isOnFinalDialogue()") < helper.index("catch")
 
 
+def test_shipping_and_save_menus_do_not_use_the_generic_exit_path() -> None:
+    source = (MOD / "Capabilities" / "Actions" / "MenuActionHandlers.cs").read_text()
+    close = source.split("public MenuActionAttempt Close()", 1)[1].split(
+        "private static bool CanSafelyCloseDialogue", 1
+    )[0]
+    shipping = close.index("menu is ShippingMenu shipping")
+    guard = close.index("shipping.GetType() == typeof(ShippingMenu)")
+    native_confirm = close.index("shipping.receiveLeftClick")
+    save_guard = close.index("menu is SaveGameMenu")
+    generic_exit = close.index("menu.exitThisMenu()")
+    assert shipping < guard < native_confirm < save_guard < generic_exit
+    assert "shipping.exitThisMenu" not in close
+    assert "shipping.CanReceiveInput()" in close
+
+
 def test_default_capability_set_is_the_unique_concrete_handler_composition_root() -> None:
     composition_path = MOD / "Bootstrap" / "DefaultCapabilitySet.cs"
     registry = (MOD / "Runtime" / "CapabilityRegistry.cs").read_text()

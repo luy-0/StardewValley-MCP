@@ -132,6 +132,14 @@ internal readonly record struct DialogueCloseFacts(
     int ObjectDialogueCount
 );
 
+// The nightly shipping summary owns the save/new-day transition. Never use
+// the generic menu exit for this menu (or for a derived shipping menu).
+internal static class ShippingClosePolicy
+{
+    public static bool CanSubmit(bool exactType, bool acceptsInput, int page, bool confirmVisible, bool confirmCenterValid) =>
+        exactType && acceptsInput && page == -1 && confirmVisible && confirmCenterValid;
+}
+
 internal sealed class OpenMenuContinuation : ICommandContinuation
 {
     private readonly IMenuActionRuntime _runtime;
@@ -316,6 +324,25 @@ internal sealed class RuntimeMenuActionAdapter : IMenuActionRuntime
             dialogue.receiveLeftClick(0, 0);
             return new MenuActionAttempt(before, Submitted: true);
         }
+        if (menu is ShippingMenu shipping)
+        {
+            var confirm = shipping.okButton;
+            var center = confirm?.bounds.Center;
+            if (!ShippingClosePolicy.CanSubmit(
+                shipping.GetType() == typeof(ShippingMenu),
+                shipping.CanReceiveInput(),
+                shipping.currentPage,
+                confirm?.visible == true,
+                center is { } point && confirm!.containsPoint(point.X, point.Y)
+            ))
+                return Rejected(before, "出货结算页尚不能安全确认");
+            // Match the native OK interaction; the menu itself performs the
+            // fade, save, synchronization and exit. The continuation observes it.
+            shipping.receiveLeftClick(center!.Value.X, center.Value.Y);
+            return new MenuActionAttempt(before, Submitted: true);
+        }
+        if (menu is SaveGameMenu)
+            return Rejected(before, "保存必须等待游戏原生流程完成");
         if (before.Modal || !menu.readyToClose())
             return Rejected(before, "当前菜单不能安全关闭");
         menu.exitThisMenu();
