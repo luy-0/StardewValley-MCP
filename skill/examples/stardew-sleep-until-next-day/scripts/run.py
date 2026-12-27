@@ -361,10 +361,14 @@ async def _wait_for_new_day(
             continue
 
         current = runtime_result["output"]["snapshot"]
-        if _date(current) == _date(before):
+        day_advanced = _date(current) != _date(before)
+        runtime_ui = current.get("ui", {})
+        # A nightly summary may be presented before the calendar advances.
+        # Only its native confirmation can progress that save transition.
+        if not day_advanced and runtime_ui.get("menuType") not in {"ShippingMenu", "SaveGameMenu"}:
             await asyncio.sleep(0.5)
             continue
-        if not current.get("ui", {}).get("menuOpen") and current.get("player", {}).get("canMove"):
+        if day_advanced and not runtime_ui.get("menuOpen") and current.get("player", {}).get("canMove"):
             return current, ui_steps
 
         ui_result = await ctx.call_tool("stardew_query_ui", {})
@@ -424,6 +428,15 @@ async def _wait_for_new_day(
             )
         if close_result.get("status") == "succeeded":
             ui_steps += 1
+        elif menu_type == "ShippingMenu" and (close_result.get("error") or {}).get("code") != "not_ready":
+            # Only a pre-submission not_ready is safe to retry. A timeout or
+            # other failure may have already started the irreversible night save.
+            raise SkillAbort(
+                "shipping_confirmation_unverified",
+                "出货结算确认结果未知，请先重新查询游戏状态。",
+                "drain_post_sleep_ui",
+                outcome="unknown",
+            )
         await asyncio.sleep(0.5)
 
 

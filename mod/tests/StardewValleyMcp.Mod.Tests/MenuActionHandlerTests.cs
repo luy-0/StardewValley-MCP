@@ -157,6 +157,20 @@ public sealed class MenuActionHandlerTests
     }
 
     [Test]
+    public void ShippingClosePolicy_RequiresExactReadySummaryAndVisibleNativeConfirm()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(ShippingClosePolicy.CanSubmit(true, true, -1, true, true), Is.True);
+            Assert.That(ShippingClosePolicy.CanSubmit(false, true, -1, true, true), Is.False);
+            Assert.That(ShippingClosePolicy.CanSubmit(true, false, -1, true, true), Is.False);
+            Assert.That(ShippingClosePolicy.CanSubmit(true, true, 0, true, true), Is.False);
+            Assert.That(ShippingClosePolicy.CanSubmit(true, true, -1, false, true), Is.False);
+            Assert.That(ShippingClosePolicy.CanSubmit(true, true, -1, true, false), Is.False);
+        });
+    }
+
+    [Test]
     public void CloseMenu_DoesNotSucceedWhileNativeFlowKeepsMenuOpen()
     {
         var runtime = new FakeRuntime(Menu(MenuKind.Unspecified, "dialogue-before"))
